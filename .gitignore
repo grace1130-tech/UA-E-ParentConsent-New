@@ -1,0 +1,25 @@
+# Environment files (never commit secrets)
+.env
+.env.*
+!.env.example
+backend/.env
+frontend/.env
+
+# Backend build & IDE artifacts
+backend/target/
+backend/.mvn/timing.properties
+*.class
+*.jar
+*.war
+*.log
+
+# Frontend build & dependencies
+frontend/node_modules/
+frontend/dist/
+
+# IDE & OS files
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db

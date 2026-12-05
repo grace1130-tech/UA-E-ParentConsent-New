@@ -1,0 +1,60 @@
+spring:
+  application:
+    name: ua-parent-consent-backend
+  config:
+    import: optional:file:.env[.properties]
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:ua_parent_consent_new}
+    username: ${DB_USERNAME:postgres}
+    password: ${DB_PASSWORD}
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: update
+    properties:
+      hibernate:
+        format_sql: true
+  mail:
+    host: ${SMTP_HOST:smtp.gmail.com}
+    port: ${SMTP_PORT:587}
+    username: ${SMTP_USERNAME:}
+    password: ${SMTP_PASSWORD:}
+    properties:
+      mail:
+        smtp:
+          auth: ${SMTP_AUTH:true}
+          starttls:
+            enable: ${SMTP_STARTTLS:true}
+
+server:
+  port: ${SERVER_PORT:8080}
+
+app:
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
+  jwt:
+    secret: ${JWT_SECRET:}
+    expiration-ms: ${JWT_EXPIRATION_MS:3600000}
+  crypto:
+    aes-key: ${AES_ENCRYPTION_KEY:}
+  otp:
+    pepper: ${OTP_HASH_PEPPER:}
+    expiration-minutes: 5
+    max-attempts: 5
+    resend-cooldown-seconds: 60
+  mail:
+    from: ${SMTP_FROM:no-reply@ua.edu.ph}
+  security:
+    university-email-domain: ${UNIVERSITY_EMAIL_DOMAIN:ua.edu.ph}
+    max-login-attempts: ${MAX_LOGIN_ATTEMPTS:5}
+    login-lock-minutes: ${LOGIN_LOCK_MINUTES:15}
+    auth-rate-limit-per-minute: ${AUTH_RATE_LIMIT_PER_MINUTE:20}
+  bootstrap:
+    enabled: ${IT_BOOTSTRAP_ENABLED:false}
+    director-name: ${IT_BOOTSTRAP_DIRECTOR_NAME:}
+    director-email: ${IT_BOOTSTRAP_DIRECTOR_EMAIL:}
+    director-password: ${IT_BOOTSTRAP_DIRECTOR_PASSWORD:}
+    president-name: ${IT_BOOTSTRAP_PRESIDENT_NAME:}
+    president-email: ${IT_BOOTSTRAP_PRESIDENT_EMAIL:}
+    president-password: ${IT_BOOTSTRAP_PRESIDENT_PASSWORD:}
