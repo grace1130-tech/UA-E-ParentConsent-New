@@ -92,8 +92,8 @@ public class DirectorAccountService {
                 passwordEncoder.encode(request.initialPassword()),
                 UserRole.FACULTY
         );
-        facultyUser.setEmailVerified(false);
-        facultyUser.setAccountStatus(AccountStatus.PENDING_VERIFICATION);
+        facultyUser.setEmailVerified(true);
+        facultyUser.setAccountStatus(AccountStatus.ACTIVE);
         facultyUser = userRepository.save(facultyUser);
 
         Faculty faculty = new Faculty(
@@ -105,14 +105,12 @@ public class DirectorAccountService {
         );
         faculty = facultyRepository.save(faculty);
 
-        emailVerificationService.issueAndSendOtp(facultyUser, VerificationPurpose.REGISTRATION, false, ipAddress);
-
         auditLogService.recordForUser(
                 directorUser,
                 AuditActionType.ACCOUNT_CREATED,
                 "Faculty",
                 faculty.getId(),
-                "Director created Faculty account for " + normalizedEmail,
+                "Director created active Faculty account for " + normalizedEmail,
                 ipAddress
         );
 

@@ -123,7 +123,7 @@ class Phase3AuthAndSecurityTest {
     }
 
     @Test
-    void studentRegistrationOtpVerificationLoginAndRoleIsolationFlow() throws Exception {
+    void studentRegistrationImmediateActivationLoginAndRoleIsolationFlow() throws Exception {
         studentRepository.save(new Student(
                 "2024-0101",
                 "juan.delacruz@ua.edu.ph",
@@ -134,7 +134,7 @@ class Phase3AuthAndSecurityTest {
                 "CCS"
         ));
 
-        // 1. Register authorized student
+        // 1. Register authorized student with @ua.edu.ph email -> immediately ACTIVE
         mockMvc.perform(post("/api/auth/register/student")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
@@ -146,47 +146,7 @@ class Phase3AuthAndSecurityTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.message").exists());
 
-        String otpCode = extractLastSentOtp();
-
-        // Stored OTP must be hashed, not plain text
-        EmailVerification storedOtp = emailVerificationRepository
-                .findTopByEmailIgnoreCaseAndPurposeOrderByCreatedAtDesc("juan.delacruz@ua.edu.ph", VerificationPurpose.REGISTRATION)
-                .orElseThrow();
-        assertThat(storedOtp.getOtpHash()).isNotEqualTo(otpCode);
-
-        // 2. Unverified login must be rejected
-        mockMvc.perform(post("/api/auth/login")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of(
-                                "email", "juan.delacruz@ua.edu.ph",
-                                "password", "StudentPass123"
-                        ))))
-                .andExpect(status().isForbidden());
-
-        // 3. Incorrect OTP increments attempt count
-        mockMvc.perform(post("/api/auth/verify-email")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of(
-                                "email", "juan.delacruz@ua.edu.ph",
-                                "otp", "000000",
-                                "purpose", "REGISTRATION"
-                        ))))
-                .andExpect(status().isBadRequest());
-
-        EmailVerification afterWrongAttempt = emailVerificationRepository.findById(storedOtp.getId()).orElseThrow();
-        assertThat(afterWrongAttempt.getAttemptCount()).isEqualTo(1);
-
-        // 4. Correct OTP verifies and activates account
-        mockMvc.perform(post("/api/auth/verify-email")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of(
-                                "email", "juan.delacruz@ua.edu.ph",
-                                "otp", otpCode,
-                                "purpose", "REGISTRATION"
-                        ))))
-                .andExpect(status().isOk());
-
-        // 5. Verified student logs in and receives JWT + dashboard route
+        // 2. Registered student logs in immediately and receives JWT + dashboard route
         String studentJwt = loginAndExtractToken("juan.delacruz@ua.edu.ph", "StudentPass123", "/student");
 
         // 6. Student can access Student API but is denied Director/President/Faculty APIs
@@ -323,17 +283,6 @@ class Phase3AuthAndSecurityTest {
                         ))))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.email").value("ana.santos@ua.edu.ph"));
-
-        String facultyOtp = extractLastSentOtp();
-
-        mockMvc.perform(post("/api/auth/verify-email")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of(
-                                "email", "ana.santos@ua.edu.ph",
-                                "otp", facultyOtp,
-                                "purpose", "REGISTRATION"
-                        ))))
-                .andExpect(status().isOk());
 
         String facultyJwt = loginAndExtractToken("ana.santos@ua.edu.ph", "FacultyPass123", "/faculty");
         mockMvc.perform(get("/api/faculty/overview").header("Authorization", "Bearer " + facultyJwt))

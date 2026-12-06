@@ -31,6 +31,11 @@ export default function RegisterStudentPage() {
       return;
     }
 
+    if (!form.email.trim().toLowerCase().endsWith('@ua.edu.ph')) {
+      setError('Please use your official @ua.edu.ph university email address.');
+      return;
+    }
+
     const passwordError = validatePasswordStrength(form.password);
     if (passwordError) {
       setError(passwordError);
@@ -51,11 +56,10 @@ export default function RegisterStudentPage() {
         password: form.password,
       });
 
-      navigate('/verify-email', {
+      navigate('/login', {
         state: {
           email: form.email.trim(),
-          purpose: 'REGISTRATION',
-          notice: response.message,
+          notice: response.message || 'Registration complete! You may now sign in with your @ua.edu.ph email.',
         },
       });
     } catch (err) {

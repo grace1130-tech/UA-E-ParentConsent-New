@@ -106,24 +106,23 @@ public class AuthService {
                 passwordEncoder.encode(request.password()),
                 UserRole.STUDENT
         );
-        user.setEmailVerified(false);
-        user.setAccountStatus(AccountStatus.PENDING_VERIFICATION);
+        user.setEmailVerified(true);
+        user.setAccountStatus(AccountStatus.ACTIVE);
         user = userRepository.save(user);
 
         studentRecord.setUser(user);
         studentRepository.save(studentRecord);
 
-        emailVerificationService.issueAndSendOtp(user, VerificationPurpose.REGISTRATION, false, ipAddress);
         auditLogService.recordForUser(
                 user,
                 AuditActionType.ACCOUNT_CREATED,
                 "User",
                 user.getId(),
-                "Student registered and pending email OTP verification",
+                "Student registered and activated with official @ua.edu.ph record",
                 ipAddress
         );
 
-        return new MessageResponse("Registration submitted. Please check your official university email for the 6-digit verification code.");
+        return new MessageResponse("Registration complete. Your student account is now active and you may log in.");
     }
 
     @Transactional(noRollbackFor = ApiException.class)

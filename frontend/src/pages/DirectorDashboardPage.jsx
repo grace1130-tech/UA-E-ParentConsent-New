@@ -154,7 +154,7 @@ export default function DirectorDashboardPage() {
     setSubmittingFaculty(true);
     try {
       const created = await createFacultyAccount(facultyForm);
-      setFeedback(`Faculty account created for ${created.email}. Verification OTP has been sent.`);
+      setFeedback(`Faculty account created for ${created.email}. They can now log in immediately.`);
       setFacultyForm({
         fullName: '',
         email: '',
@@ -516,7 +516,7 @@ export default function DirectorDashboardPage() {
                 </div>
               </div>
               <button type="submit" className="btn btn-primary" disabled={submittingFaculty}>
-                {submittingFaculty ? 'Creating Faculty Account...' : 'Create Faculty & Send OTP'}
+                {submittingFaculty ? 'Creating Faculty Account...' : 'Create Faculty Account'}
               </button>
             </form>
           </div>
