@@ -4,6 +4,7 @@ export const TOKEN_STORAGE_KEY = 'ua_parent_consent_token';
 
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL || '/api',
+  timeout: 45000,
   headers: {
     'Content-Type': 'application/json',
   },
