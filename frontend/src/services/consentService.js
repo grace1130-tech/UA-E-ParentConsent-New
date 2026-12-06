@@ -99,7 +99,23 @@ export async function fetchDirectorAuditLogs(actionType) {
   return data;
 }
 
-// PDF Download (Student, Faculty, Director)
+// Close Form (Faculty or Director)
+export async function closeConsentForm(roleBasePath, formId) {
+  const { data } = await api.post(`${roleBasePath}/consent-forms/${formId}/close`);
+  return data;
+}
+
+// PDF Preview & Download (Student, Faculty, Director)
+export async function previewConsentFormPdf(roleBasePath, formId, studentId) {
+  const response = await api.get(`${roleBasePath}/consent-forms/${formId}/pdf`, {
+    params: studentId ? { studentId } : undefined,
+    responseType: 'blob',
+  });
+  const blobUrl = window.URL.createObjectURL(new Blob([response.data], { type: 'application/pdf' }));
+  window.open(blobUrl, '_blank', 'noopener,noreferrer');
+  setTimeout(() => window.URL.revokeObjectURL(blobUrl), 60000);
+}
+
 export async function downloadConsentFormPdf(roleBasePath, formId, studentId) {
   const response = await api.get(`${roleBasePath}/consent-forms/${formId}/pdf`, {
     params: studentId ? { studentId } : undefined,

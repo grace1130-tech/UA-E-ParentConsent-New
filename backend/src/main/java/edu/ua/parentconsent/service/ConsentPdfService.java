@@ -117,21 +117,28 @@ public class ConsentPdfService {
             PdfWriter.getInstance(document, out);
             document.open();
 
-            Font titleFont = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 15, UA_NAVY);
-            Font subtitleFont = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 11, Color.DARK_GRAY);
+            Font headerTitleFont = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 14, Color.WHITE);
+            Font headerSubFont = FontFactory.getFont(FontFactory.HELVETICA, 9.5f, new Color(234, 242, 250));
             Font sectionFont = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 10.5f, UA_NAVY);
             Font labelFont = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 9, Color.DARK_GRAY);
             Font valueFont = FontFactory.getFont(FontFactory.HELVETICA, 9.5f, Color.BLACK);
             Font smallFont = FontFactory.getFont(FontFactory.HELVETICA, 8, Color.GRAY);
 
-            Paragraph uniHeader = new Paragraph("UNIVERSITY OF THE ASSUMPTION", titleFont);
+            PdfPTable bannerTable = new PdfPTable(1);
+            bannerTable.setWidthPercentage(100);
+            bannerTable.setSpacingAfter(8f);
+            PdfPCell bannerCell = new PdfPCell();
+            bannerCell.setBackgroundColor(UA_NAVY);
+            bannerCell.setBorderColor(UA_NAVY);
+            bannerCell.setPadding(10f);
+            Paragraph uniHeader = new Paragraph("UNIVERSITY OF THE ASSUMPTION", headerTitleFont);
             uniHeader.setAlignment(Element.ALIGN_CENTER);
-            document.add(uniHeader);
-
-            Paragraph slipTitle = new Paragraph("OFFICIAL E-PARENT CONSENT SLIP", subtitleFont);
+            bannerCell.addElement(uniHeader);
+            Paragraph slipTitle = new Paragraph("OFFICIAL E-PARENT CONSENT SLIP", headerSubFont);
             slipTitle.setAlignment(Element.ALIGN_CENTER);
-            slipTitle.setSpacingAfter(6f);
-            document.add(slipTitle);
+            bannerCell.addElement(slipTitle);
+            bannerTable.addCell(bannerCell);
+            document.add(bannerTable);
 
             Paragraph meta = new Paragraph(
                     "Control No: " + form.controlNumber()

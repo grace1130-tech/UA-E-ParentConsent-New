@@ -299,6 +299,23 @@ class Phase7StudentSignatureAndEndToEndTest {
         // Verify AuditLog recorded STUDENT_SIGNATURE_SUBMITTED
         assertThat(auditLogRepository.findAll().stream().map(a -> a.getActionType()))
                 .contains(AuditActionType.STUDENT_SIGNATURE_SUBMITTED, AuditActionType.PARENT_CONSENT_SUBMITTED);
+
+        // 7. Faculty closes the form -> CLOSED (blocks any further student/parent submissions)
+        mockMvc.perform(post("/api/faculty/consent-forms/" + formId + "/close")
+                        .header("Authorization", "Bearer " + facultyToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CLOSED"));
+
+        mockMvc.perform(post("/api/student/consent-forms/" + formId + "/parent-response")
+                        .header("Authorization", "Bearer " + assignedStudentToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "decision", "ALLOWED",
+                                "parentPrintedName", "Late Parent",
+                                "signatureDataUrl", SAMPLE_SIGNATURE_DATA_URL,
+                                "attestationAccepted", true
+                        ))))
+                .andExpect(status().isForbidden());
     }
 
     private User createActiveUser(String fullName, String email, String rawPassword, UserRole role) {

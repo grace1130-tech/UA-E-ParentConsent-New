@@ -1,5 +1,6 @@
 package edu.ua.parentconsent.controller;
 
+import edu.ua.parentconsent.dto.auth.MessageResponse;
 import edu.ua.parentconsent.dto.auth.UserSummaryDto;
 import edu.ua.parentconsent.dto.director.CreateFacultyRequest;
 import edu.ua.parentconsent.dto.director.CreateSectionRequest;
@@ -87,5 +88,16 @@ public class DirectorManagementController {
             @Valid @RequestBody UpdateAccountStatusRequest request
     ) {
         return ResponseEntity.ok(directorAccountService.updateManagedAccountStatus(userId, request));
+    }
+
+    @PostMapping("/faculty/{userId}/resend-otp")
+    public ResponseEntity<MessageResponse> resendFacultyOtp(
+            @PathVariable Long userId,
+            HttpServletRequest httpRequest
+    ) {
+        return ResponseEntity.ok(directorAccountService.resendFacultyVerificationOtp(
+                userId,
+                ClientIpUtil.extractClientIp(httpRequest)
+        ));
     }
 }

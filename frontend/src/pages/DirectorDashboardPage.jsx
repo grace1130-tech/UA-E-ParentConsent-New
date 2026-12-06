@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import AlertMessage from '../components/AlertMessage';
+import ConfirmDialog from '../components/ConfirmDialog';
 import ConsentFormDetailsCard from '../components/ConsentFormDetailsCard';
 import ProfileSection from '../components/ProfileSection';
 import SignaturePad from '../components/SignaturePad';
@@ -7,10 +8,12 @@ import { useAuth } from '../context/AuthContext';
 import DashboardLayout from '../layouts/DashboardLayout';
 import {
   acknowledgeConsentFormAsDirector,
+  closeConsentForm,
   downloadConsentFormPdf,
   fetchDirectorAuditLogs,
   fetchDirectorConsentForms,
   fetchDirectorReportsSummary,
+  previewConsentFormPdf,
 } from '../services/consentService';
 import {
   createFacultyAccount,
@@ -20,8 +23,10 @@ import {
   fetchFacultyList,
   fetchSections,
   fetchStudentRecords,
+  resendFacultyOtp,
   updateManagedAccountStatus,
 } from '../services/directorService';
+import { exportToCsv } from '../utils/csvUtils';
 import { extractApiError, getStatusBadgeClass, validatePasswordStrength } from '../utils/roleUtils';
 
 const NAV_ITEMS = [
@@ -56,8 +61,15 @@ export default function DirectorDashboardPage() {
   const [reportsSummary, setReportsSummary] = useState(null);
   const [auditLogs, setAuditLogs] = useState([]);
   const [auditActionFilter, setAuditActionFilter] = useState('');
+  const [auditSearch, setAuditSearch] = useState('');
+  const [auditPage, setAuditPage] = useState(1);
+  const [studentSearch, setStudentSearch] = useState('');
+  const [studentPage, setStudentPage] = useState(1);
   const [selectedMonitorForm, setSelectedMonitorForm] = useState(null);
   const [monitorResponseFilter, setMonitorResponseFilter] = useState('ALL');
+  const [resendingFacultyId, setResendingFacultyId] = useState(null);
+  const [closingFormTarget, setClosingFormTarget] = useState(null);
+  const [closingFormBusy, setClosingFormBusy] = useState(false);
 
   const [facultyForm, setFacultyForm] = useState({
     fullName: '',
@@ -228,6 +240,79 @@ export default function DirectorDashboardPage() {
       setError(extractApiError(err, 'Unable to update account status.'));
     }
   };
+
+  const handleResendFacultyOtp = async (userId) => {
+    setError('');
+    setFeedback('');
+    setResendingFacultyId(userId);
+    try {
+      const res = await resendFacultyOtp(userId);
+      setFeedback(res.message);
+    } catch (err) {
+      setError(extractApiError(err, 'Unable to resend verification OTP.'));
+    } finally {
+      setResendingFacultyId(null);
+    }
+  };
+
+  const handleConfirmCloseForm = async () => {
+    if (!closingFormTarget) return;
+    setClosingFormBusy(true);
+    setError('');
+    setFeedback('');
+    try {
+      const closed = await closeConsentForm('/director', closingFormTarget.id);
+      setFeedback(`Consent form ${closed.controlNumber} has been closed.`);
+      setClosingFormTarget(null);
+      if (selectedForm?.id === closed.id) setSelectedForm(closed);
+      await loadDirectorData();
+    } catch (err) {
+      setClosingFormTarget(null);
+      setError(extractApiError(err, 'Unable to close consent form.'));
+    } finally {
+      setClosingFormBusy(false);
+    }
+  };
+
+  const PAGE_SIZE = 10;
+
+  const filteredStudents = useMemo(() => {
+    const q = studentSearch.trim().toLowerCase();
+    if (!q) return students;
+    return students.filter(
+      (s) =>
+        s.studentNumber?.toLowerCase().includes(q) ||
+        s.fullName?.toLowerCase().includes(q) ||
+        s.officialEmail?.toLowerCase().includes(q) ||
+        s.sectionName?.toLowerCase().includes(q)
+    );
+  }, [students, studentSearch]);
+
+  const totalStudentPages = Math.max(1, Math.ceil(filteredStudents.length / PAGE_SIZE));
+  const pagedStudents = useMemo(() => {
+    const safePage = Math.min(studentPage, totalStudentPages);
+    const start = (safePage - 1) * PAGE_SIZE;
+    return filteredStudents.slice(start, start + PAGE_SIZE);
+  }, [filteredStudents, studentPage, totalStudentPages]);
+
+  const filteredAuditLogs = useMemo(() => {
+    const q = auditSearch.trim().toLowerCase();
+    if (!q) return auditLogs;
+    return auditLogs.filter(
+      (l) =>
+        l.actorEmail?.toLowerCase().includes(q) ||
+        l.details?.toLowerCase().includes(q) ||
+        l.actionType?.toLowerCase().includes(q) ||
+        l.ipAddress?.toLowerCase().includes(q)
+    );
+  }, [auditLogs, auditSearch]);
+
+  const totalAuditPages = Math.max(1, Math.ceil(filteredAuditLogs.length / PAGE_SIZE));
+  const pagedAuditLogs = useMemo(() => {
+    const safePage = Math.min(auditPage, totalAuditPages);
+    const start = (safePage - 1) * PAGE_SIZE;
+    return filteredAuditLogs.slice(start, start + PAGE_SIZE);
+  }, [filteredAuditLogs, auditPage, totalAuditPages]);
 
   const pendingDirectorCount = useMemo(
     () => consentForms.filter((f) => f.status === 'PENDING_DIRECTOR').length,
@@ -472,13 +557,22 @@ export default function DirectorDashboardPage() {
                           </span>
                         </td>
                         <td>
-                          {f.emailVerified && (
+                          {f.emailVerified ? (
                             <button
                               type="button"
                               className="btn btn-outline btn-sm"
                               onClick={() => handleToggleAccountStatus(f.userId, f.accountStatus)}
                             >
                               {f.accountStatus === 'ACTIVE' ? 'Suspend' : 'Activate'}
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              className="btn btn-secondary btn-sm"
+                              disabled={resendingFacultyId === f.userId}
+                              onClick={() => handleResendFacultyOtp(f.userId)}
+                            >
+                              {resendingFacultyId === f.userId ? 'Sending...' : 'Resend OTP'}
                             </button>
                           )}
                         </td>
@@ -664,7 +758,18 @@ export default function DirectorDashboardPage() {
 
           <div className="card">
             <div className="card-header">
-              <h2 className="card-title">Authorized Student Records</h2>
+              <h2 className="card-title">Authorized Student Records ({filteredStudents.length})</h2>
+              <input
+                type="text"
+                className="form-input"
+                style={{ maxWidth: 280 }}
+                placeholder="Search student no., name, email..."
+                value={studentSearch}
+                onChange={(e) => {
+                  setStudentSearch(e.target.value);
+                  setStudentPage(1);
+                }}
+              />
             </div>
             <div className="table-wrapper">
               <table className="data-table">
@@ -680,12 +785,12 @@ export default function DirectorDashboardPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {students.length === 0 ? (
+                  {pagedStudents.length === 0 ? (
                     <tr>
-                      <td colSpan={7}>No authorized student records yet.</td>
+                      <td colSpan={7}>No authorized student records match your search.</td>
                     </tr>
                   ) : (
-                    students.map((s) => (
+                    pagedStudents.map((s) => (
                       <tr key={s.studentId}>
                         <td>{s.studentNumber}</td>
                         <td>{s.fullName}</td>
@@ -718,6 +823,29 @@ export default function DirectorDashboardPage() {
                 </tbody>
               </table>
             </div>
+            {totalStudentPages > 1 && (
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 12 }}>
+                <span className="form-hint">Page {Math.min(studentPage, totalStudentPages)} of {totalStudentPages}</span>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    disabled={studentPage <= 1}
+                    onClick={() => setStudentPage((p) => Math.max(1, p - 1))}
+                  >
+                    Previous
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    disabled={studentPage >= totalStudentPages}
+                    onClick={() => setStudentPage((p) => Math.min(totalStudentPages, p + 1))}
+                  >
+                    Next
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </>
       )}
@@ -776,19 +904,43 @@ export default function DirectorDashboardPage() {
                               : '—'}
                           </td>
                           <td>
-                            <button
-                              type="button"
-                              className={
-                                form.status === 'PENDING_DIRECTOR'
-                                  ? 'btn btn-primary btn-sm'
-                                  : 'btn btn-outline btn-sm'
-                              }
-                              onClick={() => handleSelectConsentForm(form)}
-                            >
-                              {form.status === 'PENDING_DIRECTOR'
-                                ? 'Acknowledge (Noted by)'
-                                : 'View Details'}
-                            </button>
+                            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                              <button
+                                type="button"
+                                className={
+                                  form.status === 'PENDING_DIRECTOR'
+                                    ? 'btn btn-primary btn-sm'
+                                    : 'btn btn-outline btn-sm'
+                                }
+                                onClick={() => handleSelectConsentForm(form)}
+                              >
+                                {form.status === 'PENDING_DIRECTOR'
+                                  ? 'Acknowledge (Noted by)'
+                                  : 'View Details'}
+                              </button>
+                              {(form.status === 'APPROVED_FOR_PARENTS' || form.status === 'CLOSED') && (
+                                <button
+                                  type="button"
+                                  className="btn btn-outline btn-sm"
+                                  onClick={() =>
+                                    previewConsentFormPdf('/director', form.id).catch((err) =>
+                                      setError(extractApiError(err, 'Unable to preview PDF.'))
+                                    )
+                                  }
+                                >
+                                  Preview PDF
+                                </button>
+                              )}
+                              {form.status === 'APPROVED_FOR_PARENTS' && (
+                                <button
+                                  type="button"
+                                  className="btn btn-danger btn-sm"
+                                  onClick={() => setClosingFormTarget(form)}
+                                >
+                                  Close
+                                </button>
+                              )}
+                            </div>
                           </td>
                         </tr>
                       ))
@@ -954,6 +1106,27 @@ export default function DirectorDashboardPage() {
                   {selectedMonitorForm.activityTitle} ({selectedMonitorForm.controlNumber})
                 </h3>
                 <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() =>
+                      exportToCsv(
+                        `director-responses-${selectedMonitorForm.controlNumber}.csv`,
+                        ['Student Number', 'Student Name', 'Section', 'Student Signed', 'Parent Decision', 'Parent / Guardian', 'Submitted At'],
+                        (selectedMonitorForm.responses || []).map((r) => [
+                          r.studentNumber,
+                          r.studentName,
+                          r.sectionLabel,
+                          r.studentSigned ? 'YES' : 'NO',
+                          r.submitted ? r.decision : 'PENDING',
+                          r.parentPrintedName || '',
+                          r.submittedAt ? new Date(r.submittedAt).toLocaleString() : '',
+                        ])
+                      )
+                    }
+                  >
+                    Export CSV
+                  </button>
                   <select
                     className="form-select"
                     style={{ width: 'auto' }}
@@ -1073,33 +1246,67 @@ export default function DirectorDashboardPage() {
 
           <div className="card">
             <div className="card-header">
-              <h2 className="card-title">System Audit Logs</h2>
-              <select
-                className="form-select"
-                style={{ width: 'auto' }}
-                value={auditActionFilter}
-                onChange={async (e) => {
-                  const nextFilter = e.target.value;
-                  setAuditActionFilter(nextFilter);
-                  try {
-                    const filtered = await fetchDirectorAuditLogs(nextFilter || undefined);
-                    setAuditLogs(filtered);
-                  } catch (err) {
-                    setError(extractApiError(err, 'Unable to filter audit logs.'));
+              <h2 className="card-title">System Audit Logs ({filteredAuditLogs.length})</h2>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                <input
+                  type="text"
+                  className="form-input"
+                  style={{ width: 210 }}
+                  placeholder="Search actor, details, IP..."
+                  value={auditSearch}
+                  onChange={(e) => {
+                    setAuditSearch(e.target.value);
+                    setAuditPage(1);
+                  }}
+                />
+                <select
+                  className="form-select"
+                  style={{ width: 'auto' }}
+                  value={auditActionFilter}
+                  onChange={async (e) => {
+                    const nextFilter = e.target.value;
+                    setAuditActionFilter(nextFilter);
+                    setAuditPage(1);
+                    try {
+                      const filtered = await fetchDirectorAuditLogs(nextFilter || undefined);
+                      setAuditLogs(filtered);
+                    } catch (err) {
+                      setError(extractApiError(err, 'Unable to filter audit logs.'));
+                    }
+                  }}
+                >
+                  <option value="">All Actions</option>
+                  <option value="STUDENT_SIGNATURE_SUBMITTED">STUDENT_SIGNATURE_SUBMITTED</option>
+                  <option value="PARENT_CONSENT_SUBMITTED">PARENT_CONSENT_SUBMITTED</option>
+                  <option value="CONSENT_FORM_CREATED">CONSENT_FORM_CREATED</option>
+                  <option value="CONSENT_FORM_SUBMITTED">CONSENT_FORM_SUBMITTED</option>
+                  <option value="PRESIDENT_APPROVED">PRESIDENT_APPROVED</option>
+                  <option value="PRESIDENT_REJECTED">PRESIDENT_REJECTED</option>
+                  <option value="DIRECTOR_NOTED">DIRECTOR_NOTED</option>
+                  <option value="LOGIN_SUCCESS">LOGIN_SUCCESS</option>
+                  <option value="LOGIN_FAILED">LOGIN_FAILED</option>
+                </select>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() =>
+                    exportToCsv(
+                      'ua-audit-logs.csv',
+                      ['Timestamp', 'Action', 'Actor Email', 'Role', 'Details', 'IP Address'],
+                      filteredAuditLogs.map((l) => [
+                        new Date(l.createdAt).toLocaleString(),
+                        l.actionType,
+                        l.actorEmail || '',
+                        l.actorRole || '',
+                        l.details || '',
+                        l.ipAddress || '',
+                      ])
+                    )
                   }
-                }}
-              >
-                <option value="">All Actions</option>
-                <option value="STUDENT_SIGNATURE_SUBMITTED">STUDENT_SIGNATURE_SUBMITTED</option>
-                <option value="PARENT_CONSENT_SUBMITTED">PARENT_CONSENT_SUBMITTED</option>
-                <option value="CONSENT_FORM_CREATED">CONSENT_FORM_CREATED</option>
-                <option value="CONSENT_FORM_SUBMITTED">CONSENT_FORM_SUBMITTED</option>
-                <option value="PRESIDENT_APPROVED">PRESIDENT_APPROVED</option>
-                <option value="PRESIDENT_REJECTED">PRESIDENT_REJECTED</option>
-                <option value="DIRECTOR_NOTED">DIRECTOR_NOTED</option>
-                <option value="LOGIN_SUCCESS">LOGIN_SUCCESS</option>
-                <option value="LOGIN_FAILED">LOGIN_FAILED</option>
-              </select>
+                >
+                  Export CSV
+                </button>
+              </div>
             </div>
 
             <div className="table-wrapper">
@@ -1115,12 +1322,12 @@ export default function DirectorDashboardPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {auditLogs.length === 0 ? (
+                  {pagedAuditLogs.length === 0 ? (
                     <tr>
                       <td colSpan={6}>No audit log records match this filter.</td>
                     </tr>
                   ) : (
-                    auditLogs.map((log) => (
+                    pagedAuditLogs.map((log) => (
                       <tr key={log.id}>
                         <td>{new Date(log.createdAt).toLocaleString()}</td>
                         <td><span className="badge badge-info">{log.actionType}</span></td>
@@ -1134,11 +1341,45 @@ export default function DirectorDashboardPage() {
                 </tbody>
               </table>
             </div>
+            {totalAuditPages > 1 && (
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 12 }}>
+                <span className="form-hint">Page {Math.min(auditPage, totalAuditPages)} of {totalAuditPages}</span>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    disabled={auditPage <= 1}
+                    onClick={() => setAuditPage((p) => Math.max(1, p - 1))}
+                  >
+                    Previous
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    disabled={auditPage >= totalAuditPages}
+                    onClick={() => setAuditPage((p) => Math.min(totalAuditPages, p + 1))}
+                  >
+                    Next
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </>
       )}
 
       {!loading && activeTab === 'profile' && <ProfileSection user={user} />}
+
+      <ConfirmDialog
+        open={Boolean(closingFormTarget)}
+        title="Close Consent Form"
+        message={`Close "${closingFormTarget?.activityTitle}" (${closingFormTarget?.controlNumber})? Students and parents will no longer be able to submit new signatures or responses.`}
+        confirmLabel="Yes, Close Form"
+        variant="danger"
+        busy={closingFormBusy}
+        onConfirm={handleConfirmCloseForm}
+        onCancel={() => setClosingFormTarget(null)}
+      />
     </DashboardLayout>
   );
 }

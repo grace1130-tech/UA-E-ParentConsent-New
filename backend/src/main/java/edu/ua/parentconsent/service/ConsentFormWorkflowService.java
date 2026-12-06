@@ -443,6 +443,41 @@ public class ConsentFormWorkflowService {
         return toDto(form);
     }
 
+    @Transactional
+    public ConsentFormDto closeForm(Long formId, CustomUserPrincipal principal, String ipAddress) {
+        if (principal == null || (principal.getRole() != UserRole.FACULTY && principal.getRole() != UserRole.DIRECTOR)) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "Only Faculty or the SDO Director can close a consent form.");
+        }
+        User actor = requireActiveUser(principal, principal.getRole());
+        ConsentForm form = requireForm(formId);
+
+        if (principal.getRole() == UserRole.FACULTY) {
+            Faculty faculty = requireFacultyForPrincipal(principal);
+            verifyFacultyOwnership(form, faculty);
+        }
+
+        if (form.getStatus() != ConsentFormStatus.APPROVED_FOR_PARENTS) {
+            throw new ApiException(
+                    HttpStatus.CONFLICT,
+                    "Only forms with status APPROVED_FOR_PARENTS can be closed."
+            );
+        }
+
+        form.setStatus(ConsentFormStatus.CLOSED);
+        form = consentFormRepository.save(form);
+
+        auditLogService.recordForUser(
+                actor,
+                AuditActionType.CONSENT_FORM_UPDATED,
+                "ConsentForm",
+                form.getId(),
+                "Closed consent form " + form.getControlNumber() + " (no further student/parent submissions allowed)",
+                ipAddress
+        );
+
+        return toDto(form);
+    }
+
     // ==================== STUDENT VISIBILITY ====================
 
     @Transactional(readOnly = true)

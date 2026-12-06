@@ -7,16 +7,19 @@ import SignaturePad from '../components/SignaturePad';
 import { useAuth } from '../context/AuthContext';
 import DashboardLayout from '../layouts/DashboardLayout';
 import {
+  closeConsentForm,
   createConsentFormDraft,
   downloadConsentFormPdf,
   fetchFacultyConsentForms,
   fetchFacultyConsentResponses,
   fetchFacultySections,
   fetchFacultyStudents,
+  previewConsentFormPdf,
   submitConsentForm,
   updateConsentFormDraft,
 } from '../services/consentService';
 import { fetchFacultyOverview } from '../services/dashboardService';
+import { exportToCsv } from '../utils/csvUtils';
 import { extractApiError, getStatusBadgeClass } from '../utils/roleUtils';
 
 const NAV_ITEMS = [
@@ -70,6 +73,8 @@ export default function FacultyDashboardPage() {
   const [savingDraft, setSavingDraft] = useState(false);
   const [submittingForm, setSubmittingForm] = useState(false);
   const [confirmSubmitOpen, setConfirmSubmitOpen] = useState(false);
+  const [closingFormTarget, setClosingFormTarget] = useState(null);
+  const [closingFormBusy, setClosingFormBusy] = useState(false);
 
   const [selectedForm, setSelectedForm] = useState(null);
 
@@ -322,6 +327,25 @@ export default function FacultyDashboardPage() {
       setError(extractApiError(err, 'Unable to submit consent form to the University President.'));
     } finally {
       setSubmittingForm(false);
+    }
+  };
+
+  const handleConfirmCloseForm = async () => {
+    if (!closingFormTarget) return;
+    setClosingFormBusy(true);
+    setError('');
+    setFeedback('');
+    try {
+      const closed = await closeConsentForm('/faculty', closingFormTarget.id);
+      setFeedback(`Consent form ${closed.controlNumber} has been closed. No further student or parent submissions are allowed.`);
+      setClosingFormTarget(null);
+      if (selectedForm?.id === closed.id) setSelectedForm(closed);
+      await loadWorkspace();
+    } catch (err) {
+      setClosingFormTarget(null);
+      setError(extractApiError(err, 'Unable to close consent form.'));
+    } finally {
+      setClosingFormBusy(false);
     }
   };
 
@@ -711,17 +735,39 @@ export default function FacultyDashboardPage() {
                                     {form.status === 'REJECTED' ? 'Revise & Resubmit' : 'Edit / Submit'}
                                   </button>
                                 )}
+                                {(form.status === 'APPROVED_FOR_PARENTS' || form.status === 'CLOSED') && (
+                                  <>
+                                    <button
+                                      type="button"
+                                      className="btn btn-outline btn-sm"
+                                      onClick={() =>
+                                        previewConsentFormPdf('/faculty', form.id).catch((err) =>
+                                          setError(extractApiError(err, 'Unable to preview PDF.'))
+                                        )
+                                      }
+                                    >
+                                      Preview
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="btn btn-outline btn-sm"
+                                      onClick={() =>
+                                        downloadConsentFormPdf('/faculty', form.id).catch((err) =>
+                                          setError(extractApiError(err, 'Unable to download PDF.'))
+                                        )
+                                      }
+                                    >
+                                      PDF
+                                    </button>
+                                  </>
+                                )}
                                 {form.status === 'APPROVED_FOR_PARENTS' && (
                                   <button
                                     type="button"
-                                    className="btn btn-outline btn-sm"
-                                    onClick={() =>
-                                      downloadConsentFormPdf('/faculty', form.id).catch((err) =>
-                                        setError(extractApiError(err, 'Unable to download PDF.'))
-                                      )
-                                    }
+                                    className="btn btn-danger btn-sm"
+                                    onClick={() => setClosingFormTarget(form)}
                                   >
-                                    PDF
+                                    Close
                                   </button>
                                 )}
                               </div>
@@ -802,6 +848,17 @@ export default function FacultyDashboardPage() {
                                   type="button"
                                   className="btn btn-outline btn-sm"
                                   onClick={() =>
+                                    previewConsentFormPdf('/faculty', summary.formId).catch((err) =>
+                                      setError(extractApiError(err, 'Unable to preview PDF.'))
+                                    )
+                                  }
+                                >
+                                  Preview PDF
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn btn-outline btn-sm"
+                                  onClick={() =>
                                     downloadConsentFormPdf('/faculty', summary.formId).catch((err) =>
                                       setError(extractApiError(err, 'Unable to download PDF.'))
                                     )
@@ -831,6 +888,27 @@ export default function FacultyDashboardPage() {
                       </p>
                     </div>
                     <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={() =>
+                          exportToCsv(
+                            `responses-${selectedResponseForm.controlNumber}.csv`,
+                            ['Student Number', 'Student Name', 'Section', 'Student Signed', 'Parent Decision', 'Parent / Guardian', 'Submitted At'],
+                            (selectedResponseForm.responses || []).map((r) => [
+                              r.studentNumber,
+                              r.studentName,
+                              r.sectionLabel,
+                              r.studentSigned ? 'YES' : 'NO',
+                              r.submitted ? r.decision : 'PENDING',
+                              r.parentPrintedName || '',
+                              r.submittedAt ? new Date(r.submittedAt).toLocaleString() : '',
+                            ])
+                          )
+                        }
+                      >
+                        Export CSV
+                      </button>
                       <select
                         className="form-select"
                         style={{ width: 'auto' }}
@@ -940,6 +1018,17 @@ export default function FacultyDashboardPage() {
         busy={submittingForm}
         onConfirm={handleSubmitToPresident}
         onCancel={() => setConfirmSubmitOpen(false)}
+      />
+
+      <ConfirmDialog
+        open={Boolean(closingFormTarget)}
+        title="Close Consent Form"
+        message={`Close "${closingFormTarget?.activityTitle}" (${closingFormTarget?.controlNumber})? Students and parents will no longer be able to submit new signatures or responses.`}
+        confirmLabel="Yes, Close Form"
+        variant="danger"
+        busy={closingFormBusy}
+        onConfirm={handleConfirmCloseForm}
+        onCancel={() => setClosingFormTarget(null)}
       />
     </DashboardLayout>
   );

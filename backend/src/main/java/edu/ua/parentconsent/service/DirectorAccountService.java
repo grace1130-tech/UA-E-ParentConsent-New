@@ -1,5 +1,6 @@
 package edu.ua.parentconsent.service;
 
+import edu.ua.parentconsent.dto.auth.MessageResponse;
 import edu.ua.parentconsent.dto.auth.UserSummaryDto;
 import edu.ua.parentconsent.dto.director.CreateFacultyRequest;
 import edu.ua.parentconsent.dto.director.CreateSectionRequest;
@@ -15,6 +16,7 @@ import edu.ua.parentconsent.entity.User;
 import edu.ua.parentconsent.entity.enums.AccountStatus;
 import edu.ua.parentconsent.entity.enums.AuditActionType;
 import edu.ua.parentconsent.entity.enums.UserRole;
+import edu.ua.parentconsent.entity.enums.VerificationPurpose;
 import edu.ua.parentconsent.entity.enums.VerificationPurpose;
 import edu.ua.parentconsent.exception.ApiException;
 import edu.ua.parentconsent.repository.FacultyRepository;
@@ -216,6 +218,20 @@ public class DirectorAccountService {
         }
         target = userRepository.save(target);
         return authService.toUserSummary(target);
+    }
+
+    @Transactional
+    public MessageResponse resendFacultyVerificationOtp(Long userId, String ipAddress) {
+        User target = userRepository.findById(userId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Faculty account not found."));
+        if (target.getRole() != UserRole.FACULTY) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "OTP resend from this panel is restricted to Faculty accounts.");
+        }
+        if (target.isEmailVerified()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "This Faculty account's email is already verified.");
+        }
+        emailVerificationService.issueAndSendOtp(target, VerificationPurpose.REGISTRATION, true, ipAddress);
+        return new MessageResponse("A new verification OTP has been sent to " + target.getEmail() + ".");
     }
 
     private FacultySummaryDto toFacultySummary(Faculty faculty) {

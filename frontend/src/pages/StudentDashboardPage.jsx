@@ -9,6 +9,7 @@ import DashboardLayout from '../layouts/DashboardLayout';
 import {
   downloadConsentFormPdf,
   fetchStudentConsentItems,
+  previewConsentFormPdf,
   submitParentConsentResponse,
   submitStudentSignature,
 } from '../services/consentService';
@@ -470,16 +471,30 @@ export default function StudentDashboardPage() {
                             : 'Hand this device to your parent or legal guardian to select ALLOW or DO NOT ALLOW and provide their electronic signature.'}
                         </p>
                       </div>
-                      <button
-                        type="button"
-                        className="btn btn-outline btn-sm"
-                        disabled={downloadingPdfId === selectedItem.form.id}
-                        onClick={() => handleDownloadPdf(selectedItem.form.id)}
-                      >
-                        {downloadingPdfId === selectedItem.form.id
-                          ? 'Generating PDF...'
-                          : 'Download Official PDF'}
-                      </button>
+                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          disabled={downloadingPdfId === selectedItem.form.id}
+                          onClick={() =>
+                            previewConsentFormPdf('/student', selectedItem.form.id).catch((err) =>
+                              setError(extractApiError(err, 'Unable to preview official consent PDF.'))
+                            )
+                          }
+                        >
+                          Preview PDF
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-outline btn-sm"
+                          disabled={downloadingPdfId === selectedItem.form.id}
+                          onClick={() => handleDownloadPdf(selectedItem.form.id)}
+                        >
+                          {downloadingPdfId === selectedItem.form.id
+                            ? 'Generating PDF...'
+                            : 'Download Official PDF'}
+                        </button>
+                      </div>
                     </div>
 
                     {selectedItem.parentResponse ? (

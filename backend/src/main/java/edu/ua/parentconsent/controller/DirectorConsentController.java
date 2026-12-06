@@ -80,6 +80,19 @@ public class DirectorConsentController {
         ));
     }
 
+    @PostMapping("/{formId}/close")
+    public ResponseEntity<ConsentFormDto> closeForm(
+            @PathVariable Long formId,
+            @AuthenticationPrincipal CustomUserPrincipal principal,
+            HttpServletRequest httpRequest
+    ) {
+        return ResponseEntity.ok(workflowService.closeForm(
+                formId,
+                principal,
+                ClientIpUtil.extractClientIp(httpRequest)
+        ));
+    }
+
     @GetMapping("/reports")
     public ResponseEntity<ReportsSummaryDto> getReportsSummary() {
         return ResponseEntity.ok(parentConsentService.getDirectorReportsSummary());

@@ -129,6 +129,19 @@ public class FacultyConsentController {
         ));
     }
 
+    @PostMapping("/consent-forms/{formId}/close")
+    public ResponseEntity<ConsentFormDto> closeForm(
+            @PathVariable Long formId,
+            @AuthenticationPrincipal CustomUserPrincipal principal,
+            HttpServletRequest httpRequest
+    ) {
+        return ResponseEntity.ok(workflowService.closeForm(
+                formId,
+                principal,
+                ClientIpUtil.extractClientIp(httpRequest)
+        ));
+    }
+
     @GetMapping("/consent-responses")
     public ResponseEntity<List<FormResponseSummaryDto>> listMyFormResponses(
             @AuthenticationPrincipal CustomUserPrincipal principal

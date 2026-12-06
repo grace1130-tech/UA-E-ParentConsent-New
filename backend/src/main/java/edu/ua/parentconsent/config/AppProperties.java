@@ -158,6 +158,8 @@ public class AppProperties {
 
     public static class Mail {
         private String from = "no-reply@ua.edu.ph";
+        private String provider = "smtp";
+        private String apiKey = "";
 
         public String getFrom() {
             return from;
@@ -165,6 +167,22 @@ public class AppProperties {
 
         public void setFrom(String from) {
             this.from = from;
+        }
+
+        public String getProvider() {
+            return provider;
+        }
+
+        public void setProvider(String provider) {
+            this.provider = provider;
+        }
+
+        public String getApiKey() {
+            return apiKey;
+        }
+
+        public void setApiKey(String apiKey) {
+            this.apiKey = apiKey;
         }
     }
 

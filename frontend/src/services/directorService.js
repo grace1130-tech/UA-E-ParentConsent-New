@@ -39,3 +39,8 @@ export async function updateManagedAccountStatus(userId, accountStatus) {
   const { data } = await api.patch(`/director/accounts/${userId}/status`, { accountStatus });
   return data;
 }
+
+export async function resendFacultyOtp(userId) {
+  const { data } = await api.post(`/director/faculty/${userId}/resend-otp`);
+  return data;
+}
