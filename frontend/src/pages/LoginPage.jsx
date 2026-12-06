@@ -101,7 +101,6 @@ export default function LoginPage() {
 
       <div className="auth-footer-links">
         <Link to="/register">Student Registration</Link>
-        <Link to="/verify-email">Verify Email OTP</Link>
         <Link to="/forgot-password">Forgot Password?</Link>
       </div>
     </AuthLayout>

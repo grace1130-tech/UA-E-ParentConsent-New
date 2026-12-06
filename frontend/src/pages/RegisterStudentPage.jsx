@@ -161,13 +161,12 @@ export default function RegisterStudentPage() {
         </div>
 
         <button type="submit" className="btn btn-primary btn-block" disabled={loading}>
-          {loading ? 'Submitting Registration...' : 'Register & Send OTP'}
+          {loading ? 'Creating Student Account...' : 'Register Student Account'}
         </button>
       </form>
 
       <div className="auth-footer-links">
         <Link to="/login">Already have an account? Sign In</Link>
-        <Link to="/verify-email">Already have a code?</Link>
       </div>
     </AuthLayout>
   );
